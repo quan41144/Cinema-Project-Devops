@@ -244,7 +244,6 @@ async function openHistoryModal() {
               <span>Tổng: <strong class="text-ncc-yellow">${formatCurrency(o.totalAmount)}</strong></span>
               ${ok ? `<span>Mã vé: <strong class="text-green-400">${o.ticketCode}</strong></span>` : `<span class="text-red-400">Lý do: ${o.cancelReason || "-"}</span>`}
             </div>
-            ${o.traceId ? `<div class="text-xs text-sky-400 font-mono break-all">trace.id: ${o.traceId}</div>` : ""}
           </div>`;
         })
         .join("");
@@ -1122,11 +1121,6 @@ function buildPaymentSuccessView() {
         </button>
       </div>
     </div>`;
-}
-
-function copyTraceId() {
-  navigator.clipboard.writeText(document.getElementById("resTraceId")?.textContent || "");
-  showToast("Đã sao chép trace.id!");
 }
 
 function finishAndGoHome() {
