@@ -1109,36 +1109,15 @@ function buildPaymentSuccessView() {
        </div>`;
 
   return `
-    <div class="flex flex-col items-center justify-center px-4 pt-[112px] lg:pt-[136px] pb-20">
-      <div class="animate-pop w-full max-w-[540px] p-7 bg-ncc-card rounded-[20px] border border-white/10 ncc-card-shadow flex flex-col items-center text-center">
+    <div class="min-h-[70vh] flex flex-col items-center justify-center px-4 pt-[112px] lg:pt-[136px] pb-20">
+      <div class="animate-pop w-full max-w-[480px] flex flex-col items-center text-center">
         <div class="mb-4">${icon}</div>
-        <h1 class="text-slate-50 text-2xl font-bold mb-2">${ok ? "Đặt vé thành công!" : "Đặt vé bị huỷ (CANCELLED)"}</h1>
-        <p class="${ok ? "text-ncc-orange" : "text-red-300"} text-xs md:text-sm mb-6">
-          ${ok ? "Lưu ý: Hãy đến đúng giờ của suất chiếu và tận hưởng bộ phim." : "Xuất vé bị từ chối có kiểm soát — Saga đã hoàn lại toàn bộ tiền về Ví khán giả."}
+        <h1 class="text-slate-50 text-2xl md:text-3xl font-bold mb-2.5">${ok ? "Đặt vé thành công!" : "Đặt vé bị huỷ (CANCELLED)"}</h1>
+        <p class="${ok ? "text-ncc-orange" : "text-red-300"} text-xs md:text-sm mb-7">
+          ${ok ? "<strong>Lưu ý:</strong> Hãy đến đúng giờ của suất chiếu và tận hưởng bộ phim" : "Xuất vé bị từ chối có kiểm soát — Saga đã hoàn lại toàn bộ tiền về Ví khán giả."}
         </p>
 
-        <div class="w-full p-4 rounded-xl bg-white/[0.03] border border-white/10 text-left text-sm space-y-2.5 mb-5">
-          <div class="flex justify-between gap-2"><span class="text-ncc-muted">Mã đơn hàng</span><strong>#${r.orderId} (${r.orderCode})</strong></div>
-          <div class="flex justify-between gap-2"><span class="text-ncc-muted">Trạng thái</span><strong class="${ok ? "text-green-400" : "text-red-400"}">${r.status}</strong></div>
-          ${ok
-      ? `<div class="flex justify-between gap-2"><span class="text-ncc-muted">Mã vé (Ticket Code)</span><strong class="text-ncc-yellow">${r.ticketCode}</strong></div>`
-      : `<div class="flex justify-between gap-2"><span class="text-ncc-muted">Lý do huỷ</span><strong class="text-red-400 text-right">${r.cancelReason || "-"}</strong></div>`}
-          <div class="flex justify-between gap-2"><span class="text-ncc-muted">Ghế</span><strong>${(r.seatCodes || []).join(", ")}</strong></div>
-          <div class="flex justify-between gap-2 pt-2 border-t border-white/10">
-            <span class="text-ncc-muted">Ví khán giả (trước → sau)</span>
-            <strong class="text-ncc-yellow">${formatCurrency(r.walletBefore)} → ${formatCurrency(r.walletAfter)}</strong>
-          </div>
-        </div>
-
-        <div class="w-full p-4 rounded-xl bg-[#0A0D12] border border-dashed border-sky-500/40 text-left mb-6">
-          <div class="text-xs text-ncc-muted mb-2">Mã truy vết <code>trace.id</code> (dùng để lọc chuỗi log xuyên 4 service trên Kibana):</div>
-          <div class="flex items-center justify-between gap-3">
-            <code id="resTraceId" class="text-xs md:text-sm font-mono text-sky-400 break-all">${r.traceId}</code>
-            <button type="button" onclick="copyTraceId()" class="px-3.5 py-1.5 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 text-xs font-semibold flex-shrink-0">Sao chép</button>
-          </div>
-        </div>
-
-        <button onclick="finishAndGoHome()" class="w-full max-w-[340px] h-10 btn-login-gradient rounded-full text-red-50 text-sm font-medium shadow-lg shadow-red-600/25">
+        <button onclick="finishAndGoHome()" class="w-full max-w-[340px] h-11 btn-login-gradient rounded-full text-red-50 text-sm font-medium shadow-lg shadow-red-600/25">
           Về trang chủ
         </button>
       </div>
