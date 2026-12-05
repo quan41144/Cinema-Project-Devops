@@ -1,0 +1,27 @@
+1. Dựng máy chủ EC2:
+- Tách một tài khoản IAM USER (cinema-quan-admin)
+- Dựng máy chủ EC2 Ubuntu 24.04 LTS (cấu hình: t3.medium: 2 vCPU, 4GB RAM, 30GB ổ đĩa)
+gắn Elastic IP cố định (13.214.82.57) để IP không bị thay đổi khi khởi động lại
+- Sao chép khoá cinema-quan.pem vào trong ~/.ssh/ trong WSL và đặt quyền bắt buộc chmod 400
+
+2. Tạo user quản trị riêng deployer và ssh:
+- Cập nhật hệ điều hành (apt update && apt ungrade) và đặt múi giờ Việt Nam
+- Sinh cặp khoá Ed25519 riêng cho máy chủ (cinema_deployer_ed25519 và .pub)
+  Thay vì dùng mãi user mặc định ubuntu và khoá .pem của aws, tạo một tài khoản riêng deployer
+  dùng cặp khoá ổ khoá - chìa khoá
+  + Tệp .pub là ổ khoá dán vào /home/deployer/.ssh/authorized_keys trên EC2
+  + Tệp không có đuôi .pub là chìa khoá riêng giữ kín trên máy cá nhân
+  + Bắt buộc đặt quyền thư mục .ssh là 700 và tệp authorized_keys là 600 để không user nào khác trên máy chủ
+  có thể mở được
+- Đặt bí danh Host cinemabox trong ~/.ssh/config kèm IdentitiesOnly yes để ssh ngắn gọn hơn
+(ssh -i ~/.ssh/cinema_deployer_ed25519 deployer@13.214.82.57 -> ssh cinemabox), dòng IdentitiesOnly yes
+đóng vai trò chỉ cho thư sai không quá số lần cho phép tránh ssh bừa
+
+3. Đặt security group và ufw
+- Chỉ mở cổng 22 cho riêng ip máy cá nhân (My IP), cổng 80 và 443 cho cả internet. Đóng kín 5432, 8080-8084, 9090, 9200, 5601, 24224
+- ufw: bên trong hệ điều hành ubuntu để chặn mọi kết nối đi vào (default deny incoming), cho phép đi ra (default allow outgoing). Mở OpenSSH trước khi chạy ufw enable rồi mở thêm 80/tcp và 443/tcp
+
+4. Tối ưu RAM, Kernel và cài đặt docker
+- Tạo thêm một Swap 2GB (/swapfile, quyền 600, ghi vào /etc/fstab) để không bị quá tải, tránh bị linux loại bỏ mất container nào đang chạy
+- Nâng vm.max_map_count=262144 (/etc/sysctl.d/99-elasticsearch.conf) để phục vụ cho đánh chỉ mục, tìm kiếm log nhanh
+- cài docker chính chủ kèm docker compose v2 để kéo và chạy container, thêm user deployer vào nhóm docker để có thể gõ docker ps, docker compose mà không cần gõ sudo.

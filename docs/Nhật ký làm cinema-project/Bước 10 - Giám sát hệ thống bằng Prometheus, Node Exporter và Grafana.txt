@@ -1,0 +1,132 @@
+1. Tầng ứng dụng spring boot
+- tích sẵn thư viện actuator, micrometer-registry-prometheus:
+  + actuator thu nhập các chỉ số vận hành của JVM và HTTP request, tạo các endpoint quản trị /actuator/*
+  + micrometer-registry-prometheus chuyển đổi dữ liệu sang định dạng text của Prometheus tại /actuator/prometheus
+  
+- cấu hình application.yml:
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+		// chỉ mở health và prometheus, vì prometheus chỉ tồn tại trong mạng nội bộ cinema-net
+  endpoint:
+    health:
+      show-details: always
+  metrics:
+    tags:
+      application: ${spring.application.name}
+	  // tự động gắn tên vào mọi metric để trên grafana có thể lọc từng service trên cùng 1 biểu đồ
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+
+2. Cấu hình cụm Monitoring (~/cinemabox/observability/monitoring/)
+- Tạo cây thư mục:
+monitoring/prometheus và monitoring/grafana/provisioning/{datasources,dashboards,plugins,notifiers,alerting}
+- Cấu hình prometheus/prometheus.yml
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: cinemabox-services
+    metrics_path: /actuator/prometheus
+	// các service xuất metrics tại /actuator/prometheus
+	// metric thể hiện là service đang đo cái gì, ví dụ đo tổng số HTTP request đã xử lý
+    static_configs:
+      - targets:
+          - cinema-service:8081
+          - customer-service:8082
+          - order-service:8083
+          - ticket-service:8084
+
+  - job_name: ec2-hardware
+    metrics_path: /metrics
+	// node exporter xuất chỉ số phần cứng tại /metrics (đo CPU, RAM vật lý, ổ đĩa của EC2)
+    static_configs:
+      - targets:
+          - node-exporter:9100
+		  
+3. Khai báo nguồn dữ liệu tự động cho Grafana (grafana/provisioning/datasources/prometheus.yml)
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    type: prometheus
+    access: proxy
+    url: http://cinemabox-prometheus:9090
+    isDefault: true
+
+4. Tệp điều phối docker-compose.yml của cụm Monitoring
+services:
+  // container prometheus để thu thập và lưu trữ số liệu
+  prometheus:
+	// cài sẵn prometheus v2.45.0 và đặt tên container cố định là cinemabox-prometheus
+    image: prom/prometheus:v2.45.0
+    container_name: cinemabox-prometheus
+	// port này ai cũng vào được cổng 9090 và xem được toàn bộ cấu trúc hệ thống và truy vấn dữ liệu
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    networks:
+      - cinema-net
+    restart: always
+
+  // cái này để đọc phần cứng của EC2 (chỉ đọc)
+  node-exporter:
+	// không khai báo port thì cổng 9100 của node-exporter không mở ra máy host, chỉ có prometheus nằm chung mạng cinema-net mới gọi được tới node-exporter:9100/metrics
+    image: prom/node-exporter:v1.6.0
+    container_name: cinemabox-node-exporter
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/rootfs:ro
+    command:
+      // đọc thông tin tiến trình, mức tải CPU, RAM của ec2
+      - --path.procfs=/host/proc
+	  // đọc thông tin thiết bị phần cứng và nhân linux (kernel)
+      - --path.sysfs=/host/sys
+	  // đọc dung lượng còn trống của ổ đĩa trên ec2
+      - --path.rootfs=/rootfs
+      - --collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)
+    networks:
+      - cinema-net
+    restart: always
+  // bảng điều khiển vẽ biểu đồ
+  grafana:
+    image: grafana/grafana:10.0.3
+    container_name: cinemabox-grafana
+	// cổng 3000 về loopback nội bộ giống hệt api-gateway:8080, ép mọi truy cập từ bên ngoài phải đi qua lớp mã hoá HTTPS của Nginx (location ^~ /grafana/)
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+	  // lưu giữ thiết lập người dùng
+      - grafana-data:/var/lib/grafana
+	  // tự động nạp sẵn kết nối với prometheus (datasources/) và tự động dựng sẵn Dashboard 6 biểu đồ ngay khi container bật lên
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+	// biến môi trường  
+    environment:
+	  // tài khoản quản trị viên
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GF_ADMIN_PASSWORD:-CinemaBox@2026}
+	  // grafana sẽ chạy ở đây
+      GF_SERVER_ROOT_URL: https://cinema-project-quan-devops.duckdns.org/grafana/
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+	  // ai cũng thể xem đc dưới dạng public
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+	// đảm bảo prometheus chạy trước grafana  
+    depends_on:
+      - prometheus
+    networks:
+      - cinema-net
+    restart: always
+// 2 kho lưu trữ bền vững do Docker quản lý trên ổ đĩa EC2
+volumes:
+  prometheus-data:
+  grafana-data:
+
+networks:
+  cinema-net:
+    external: true

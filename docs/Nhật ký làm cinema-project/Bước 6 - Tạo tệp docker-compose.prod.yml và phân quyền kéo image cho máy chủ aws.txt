@@ -1,0 +1,10 @@
+- deploy/docker-compose.prod.yml:
+[image: ghcr.io/${GHCR_OWNER}/cinema-service:${IMAGE_TAG}
+ container_name: cinemabox-cinema]
+// khác với docker-compose.yml, thay vì dùng build để biên dịch từ thư mục code, khi lên aws ec2 thì
+// chỏ thẳng vào kho ghcr.io, nên máy chủ ec2 không cần cài lại java, cài gradle, không chứa mã nguồn java và chỉ cần cài Docker để kéo image về chạy
+
+- Phân quyền kéo image cho máy chủ ec2:
+  Trong ci.yml có chứa phần packages: write (chỉ được ghi package), github tự sinh ra GITHUB_TOKEN trong một thời gian ngắn và tự huỷ,
+  mục đích chỉ đẩy image lên ghcr.io (docker push)
+  Còn ở máy chủ ec2 có phần read:packages để chỉ đọc image và kéo image về chạy thôi

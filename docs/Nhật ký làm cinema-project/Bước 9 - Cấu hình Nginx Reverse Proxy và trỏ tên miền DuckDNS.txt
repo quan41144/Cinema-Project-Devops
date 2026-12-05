@@ -1,0 +1,82 @@
+- DNS A Record sẽ dịch tên miền sang địa chỉ IPv4 trên máy chủ EC2
+- Let's Encrypt dùng để bật kết nối https và mã hoá dữ liệu truyền giữa trình duyệt của người dùng với máy chủ
+- Phân biệt Let's Encrypt và Certbot:
+  + Let's Encrypt nằm ở máy chủ của tổ chức cấp chứng chỉ ngoài Internet, kiểm tra tên miền và phát hành chứng chỉ hợp lệ qua giao thức ACME
+  + Certbot nằm ở phần mềm cài ngay trên máy chủ ec2, dùng để tải chứng chỉ Let's Encrypt và tự sửa tệp /etc/nginx/conf.d/cinemabox.conf
+  để bật cổng 443 và đặt lịch tự gia hạn định kỳ
+  
+  Bước 1: Certbot gửi yêu cầu xin chứng chỉ cho tên miền cinema-project-quan-devops.duckdns.org
+  Bước 2: Máy chủ Let's Encrypt sinh ra một chuỗi mã ngẫu nhiên và yêu cầu Certbot đặt chuỗi đó
+  vào đường dẫn tạm trên máy chủ /.well-known/acme-challenge/<ten-file>
+  Bước 3: Let's Encrypt tra danh sách DNS, xác nhận tên miền trỏ vào IP 13.214.82.57 và gọi từ Internet vào
+  http://cinema-project-quan-devops.duckdns.org/.well-known/acme-challenge/<ten-file>
+  qua cổng 80
+  Bước 4: Khi đọc được đúng chuỗi thì xác nhận đúng tên miền đó và cấp cặp tệp chứng chỉ lưu ở
+  /etc/letsencrypt/live/cinema-project-quan-devops.duckdns.org/
+   + fullchain.pem: chứng chỉ công khai mà Nginx trình ra cho trình duyệt của khách hàng kiểm tra
+   + privkey.pem: khoá riêng tư trên ec2 để Nginx giải mã dữ liệu khách hàng gửi lên
+   
+  lưu ý: chứng chỉ chỉ được sống trong 90 ngày
+  
+- Cấu hình cinemabox.conf
+server {
+    server_name cinema-project-quan-devops.duckdns.org;
+	
+	// Nhánh giao diện:
+    location / {
+		// Chỉ đường cho Nginx lấy file tĩnh
+        root /var/www/cinemabox;
+        index index.html;
+		// Nếu không lấy đúng thì trả về index.html để giao diện web tự xử lý điều hướng
+        try_files $uri $uri/ /index.html;
+    }
+
+    location = /grafana {
+        return 301 https://$host/grafana/;
+    }
+
+    location ^~ /grafana/ {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+    }
+	
+	// Nhánh API, ký hiệu ^~ yêu cầu Nginx cứ thấy bắt đầu bằng /api/ thì khớp ngay
+    location ^~ /api/ {
+		// Đóng vai trò Reverse Proxy - chuyển tiếp toàn bộ request API vào api-gateway
+        proxy_pass http://127.0.0.1:8080;
+		// Tên miền gốc khách hàng gõ
+        proxy_set_header Host $host;
+		// Địa chỉ IP thật của máy khách
+        proxy_set_header X-Real-IP $remote_addr;
+		// Chuỗi IP request đã đi qua
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+		// Giao thức ban đầu (http hoặc https)
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    listen 443 ssl; # managed by Certbot
+    ssl_certificate /etc/letsencrypt/live/cinema-project-quan-devops.duckdns.org/fullchain.pem; # managed by Certbot
+    ssl_certificate_key /etc/letsencrypt/live/cinema-project-quan-devops.duckdns.org/privkey.pem; # managed by Certbot
+    include /etc/letsencrypt/options-ssl-nginx.conf; # managed by Certbot
+    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem; # managed by Certbot
+}
+
+server {
+    if ($host = cinema-project-quan-devops.duckdns.org) {
+        return 301 https://$host$request_uri;
+    } # managed by Certbot
+
+    listen 80;
+    server_name cinema-project-quan-devops.duckdns.org;
+    return 404; # managed by Certbot
+}
+
+- Các bước nạp cấu hình:
+Bước 1: kiểm tra cú pháp bằng nginx -t để tránh làm hỏng cấu hình
+Bước 2: Dùng reload để cập nhật cấu hình, không làm gián đoạn các request của khách hàng đang xử lý

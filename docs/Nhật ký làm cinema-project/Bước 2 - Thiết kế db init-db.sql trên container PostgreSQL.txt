@@ -1,0 +1,12 @@
+- Chạy 1 container postgres:15-alpine
+- Tạo 4 tài khoản riêng (showtime_user, audience_user, booking_user, ticket_user) sở hữu 4 database tách biệt
+(cinemabox_showtime_db, cinemabox_audience_db, cinemabox_booking_db, cinemabox_ticket_db)
+CREATE USER <name_user> WITH PASSWORD '<password>';
+
+CREATE DATABASE <name_database> OWNER <name_user>;
+
+- Lệnh "REVOKE ALL ON DATABASE ... FROM PUBLIC" cho cả 4 database để thu hồi quyền kết nối mặc định của nhóm
+PUBLIC, rồi GRANT ALL riêng cho từng user
+REVOKE ALL ON DATABASE <name_database> FROM PUBLIC;
+
+GRANT ALL PRIVILEGES ON DATABASE <name_database> TO <name_user>;

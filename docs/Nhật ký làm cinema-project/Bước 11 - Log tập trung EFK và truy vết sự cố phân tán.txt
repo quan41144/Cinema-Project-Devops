@@ -1,0 +1,37 @@
+- EFK gom toàn bộ log về một chỗ duy nhất và gắn cho mỗi log một mã định danh trace.id để tìm ra nguyên nhân gốc
+1. Dựng cụm EFK (~/cinemabox/observability/logging/)
+- Dựng các container trong cụm EFK:
+  + cinemabox-elasticsearch (cổng 9200): kho lưu trữ và tìm kiếm (ES_JAVA_OPTS="-Xms512m -Xms512m" để chỉ dùng 512 MB RAM)
+  + cinemabox-kibana (cổng 5601): giao diện để truy vấn lọc log (NODE_OPTIONS="--max-old-space-size=768" để giới hạn tối đa 768 MB RAM)
+  + cinemabox-fluentd (cổng 24224): nhận log từ docker và đẩy sang elasticsearch
+  
+  - fluent.conf:
+    + "source" (@type forward,cổng 24224): mở cổng nội bộ lắng nghe dòng log do Docker gửi tới
+	+ "filter" (@type parser): mở gói chuỗi JSON bên trong trường log ra thành các trường (@timestamp, service.name, log.level, trace.id, message)
+	+ "filter" (@type record_transformer) để chặn lỗi 400 bad request trên elasticsearch
+	+ "match" (@type elasticsearch):
+	  logstash_prefix cinemabox và %Y.%m.%d - chia kho lưu trữ thành từng ngăn theo từng ngày
+	  /fluentd/buffer/cinemabox, flush_interval 5s, retry_forever true - Fluentd gom log lại mỗi 5 giây rồi mới gửi lên elasticsearch để giảm tải.
+	  Nếu elasticsearch bận hoặc khởi động lại trong vài giây, log được ghi tạm xuống ổ đĩa buffer và gửi lại sau
+
+- deploy/logging.yml:
+order-service:
+    environment:
+      SPRING_PROFILES_ACTIVE: json      # xuất log định dạng JSON
+      SPRING_MAIN_BANNER_MODE: "off"
+    logging:
+      driver: fluentd                   # Thay vì ghi file JSON trên đĩa (json-file), chuyển hướng stdout sang Fluentd
+      options:
+        fluentd-address: "127.0.0.1:24224"
+        fluentd-async: "true"           # Gửi bất đồng bộ: nếu Fluentd chậm/chết thì app Java vẫn chạy bình thường, không bị treo
+        tag: "cinemabox.order"
+
+- Mở Kibana qua ssh tunnel:
+ssh -o ServerAliveInterval=30 -L 5601:127.0.0.1:5601 cinemabox
+truy cập http://localhost:5601
+
+- Mở Prometheus qua ssh tunnel:
+ssh -o ServerAliveInterval=30 -L 9091:127.0.0.1:9090 cinemabox
+truy cập http://localhost:9090
+
+// kiểm tra ip của máy: curl -4 -s https://checkip.amazonaws.com

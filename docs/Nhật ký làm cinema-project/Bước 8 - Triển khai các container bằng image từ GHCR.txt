@@ -1,0 +1,14 @@
+- Tạo thư mục ~/cinemabox/deploy và /var/www/cinemabox thuộc sở hữu deployer
+// ~/cinemabox/deploy chứa docker-compose.prod.yml, init-db.sql, seed-data.sql, .env
+// /var/www/cinemabox là thư mục chuẩn của linux để Nginx đọc các tệp Frontend tĩnh (index.html, css/, js/)
+// Cấp quyền sở hữu cho deployer để dùng scp đẩy file web mới lên mà không cần đăng nhập lại root
+
+- Tạo file .env và cấp quyền chmod 600 trên server (chỉ deployer được đọc ghi)
+- Trên máy chủ EC2, cố định IMAGE_TAG=ff29350 vào deploy/.env (IMAGE_TAG là lấy từ 7 ký tự đầu của để làm tag cho cả 5 image trong tệp .github/workflows/ci.yml
+// phân biệt tag (IMAGE_TAG) và digest (sha256)
+
+- cài trong docker-compose.prod.yml:
+  + Không khai báo ports (lúc này, các container chỉ được gọi nhau trong mạng ảo nội bộ cinema-net)
+  + Cài api-gateway là 127.0.0.1:8080:8080 (lúc này chỉ chính máy chủ ec2, Nginx gọi vào được)
+  + Nginx ngoài Docker chỉ nghe cổng 80 và 443
+- Kéo image về và kiểm tra, đặt restart: always để container tự bật lại sau sudo reboot và nạp seed-data.sql

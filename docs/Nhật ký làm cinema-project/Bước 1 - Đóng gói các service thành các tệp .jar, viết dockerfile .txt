@@ -1,0 +1,40 @@
+- Dockerfile của cinema-service, customer-service, order-service, ticket-service, api-gateway
+FROM eclipse-temurin:17-jdk-alpine AS builder
+// chọn hệ điều hành linux alpine cài sẵn JDK 17 đặt tên là builder (trình biên dịch javac dịch mã .java thành bytecode)
+WORKDIR /app
+// tạo thư mục /app trong container và chạy các lệnh copy, run trong đó
+
+COPY gradlew ./
+COPY gradlew ./gradle
+COPY build.gradle settings.gradle ./
+// Sao chép các tệp gradlew, gradle/, build.gradle, settings.gradle rồi chạy lệnh bên dưới
+RUN chmod +x ./gradlew && ./gradlew dependencies --no-daemon
+// chmod +x để cấp quyền thực thi trên linux
+// ./gradlew dependencies để tải trước toàn bộ thư viện từ Maven Central vào tầng này
+// --no-daemon để tắt tiến trình chạy ngầm của gradle sau khi chạy xong để giải phóng RAM ngay lập tức trong môi trường build container
+
+COPY src ./src
+// sao chép toàn bộ mã nguồn
+RUN ./gradlew bootJar --no-daemon
+// biên dịch mã nguồn và đóng gói thành tệp .jar đặt tại /app/build/libs/
+
+FROM eclipse-temurin:17-jre-alpine AS runtime
+// lần này chỉ cài jre (môi trường để chạy java, không có trình biên dịch javac và jdk)
+WORKDIR /app
+// tạo thư mục /app
+
+COPY --from=builder /app/build/libs/<name_service>.jar app.jar
+// copy tệp .jar sang bên /app này và đổi tên thành app.jar (không chứa mã nguồn nào khác tệp .jar)
+
+EXPOSE <port_service>
+// docker sẽ mở cổng này của service
+ENTRYPOINT ["java", "-jar", "app.jar"]
+// lệnh để khởi chạy ứng dụng khi container bật lên
+
+- ở mỗi service thêm .dockerignore để loại bỏ build/, .gradle/, .git/
+build/
+.gradle/
+.git/
+.idea/
+*.iml
+// mục đích chặn build/, .gradle/, .git/ để khi chạy build lại thì docker sẽ không phải chép lại vào build context nữa và tránh xung đột với file build bên trong container

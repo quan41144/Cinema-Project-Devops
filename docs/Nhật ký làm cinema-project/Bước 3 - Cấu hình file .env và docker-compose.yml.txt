@@ -1,0 +1,53 @@
+- file .env để chứa đựng tên database, tài khoản, mật khẩu,...
+- mỗi service sẽ có tên database, tài khoản, mật khẩu riêng (trong file .env), mỗi biến sẽ phân biệt tên rõ
+ràng để dễ dàng ánh xạ vào khối environment của từng service trong docker-compose.yml
+ví dụ:
+trong .env:
+SHOWTIME_DB_NAME=cinemabox_showtime_db
+
+trong docker-compose.yml:
+cinema-service:
+  environment:
+    DB_NAME: ${SHOWTIME_DB_NAME}
+	
+- file docker-compose.yml:
+// cinema-db: tên của 1 service trong docker-compose và làm địa chỉ DNS nội bộ cho phép các service gọi sang
+cinema-db:
+    image: postgres:15-alpine
+	// tên container khi chạy
+    container_name: cinemabox-db
+    environment:
+	// name_user của postgres
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+	// password  
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-123456}
+    volumes:
+	// Named Volume để tạo một kho lưu trữ do Docker quản lý nằm ngoài container, khi chạy docker compose down
+	// thì sẽ không bị mất dữ liệu (chỉ mất khi có thêm cờ -v)
+      - cinema-db-data:/var/lib/postgresql/data
+	// Bind Mount để cắm trực tiếp file init-db.sql trên máy vào thư mục khởi tạo đặc biệt của PostgreSQL (với :ro (read-only) là chỉ đọc)
+	// Khi db mới chạy lần đầu trên volume trống thì postgresql sẽ tự đọc file này để tạo 4 db.
+      - ./init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
+    networks:
+	// Đây là mạng ảo để kết nối với các container, các service khi gọi nhau, sẽ thông qua DNS nội bộ của cinema-net để tra
+	// cứu ip của service muốn gọi (các service được khai báo trong docker-compose.yml), bởi vì khi mỗi lần container bị xoá và dựng lại, docker
+	// sẽ tự động cấp cho nó một địa chỉ IP nội bộ khác, và việc sử dụng mạng ảo thì chỉ cần tra cứu danh bạ bằng tên service]
+      - cinema-net
+	  
+	// healthcheck sẽ kiểm tra xem container đã được hoạt động chưa
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+	
+// Ở các service khác, có thêm depends on để kiểm tra xem service phải hoạt động trước thì các service khác mới được chạy tiếp
+depends_on:
+      cinema-db:
+        condition: service_healthy
+// Kiểm tra cinema-db phải đang hoạt động tốt thì các service còn lại mới được khởi chạy
+// Tương tự ở order-service và api-gateway phải là các service chạy cuối cùng
+- Ở api-gateway: chỉ mở duy nhất cổng 8080 ra máy host
+  + chỉ cho phép api-gateway cho phép được gọi
+  + Các service khác sẽ được gọi nhau trong cinema-net mà không khái báo ports, tức là bên ngoài máy host sẽ không gọi trực tiếp được các service này

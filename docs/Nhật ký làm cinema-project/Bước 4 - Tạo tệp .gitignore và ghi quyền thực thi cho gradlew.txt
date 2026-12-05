@@ -1,0 +1,20 @@
+- Tệp .gitignore liệt kê các tệp sẽ được bỏ qua và không đẩy lên github
+**/build/
+**/.gradle/
+.idea/
+*.iml
+.DS_Store
+deploy/.env
+*.env.backupdeploy/.env
+*.pem
+.gradle/
+build/
+.idea/
+// deploy/.env: chứa mật khẩu db và các thông tin nhạy cảm
+// *.pem: chìa khoá ssh vào máy chủ aws ec2
+// .gradle/, build/, .idea/: đây là bộ nhớ đệm thư viện, file .jar build tạm và các cấu hình trên máy
+
+- Ghi quyền thực thi cho gradlew
+[git update-index --chmod=+x services/*/gradlew]
+// lúc này lệnh git update-index --chmod=+x sẽ ghi thẳng quyền thực thi vào lịch sử git cho cả 5 tệp gradlew
+// để bất kỳ máy nào tải repo về đều chạy được ngay
